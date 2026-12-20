@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>NEON Runner | Endless running Game</title>
+
+<style>
+  @font-face {
+    font-family: 'local-mono';
+    src: local('Consolas'), local('Menlo'), local('Monaco');
+  }
+  :root{
+    --bg-void:      #060810;
+    --bg-haze:      #0c1122;
+    --grid-line:    #1a2140;
+    --neon-cyan:    #37f4e8;
+    --neon-magenta: #ff3fc7;
+    --neon-amber:   #ffb020;
+    --neon-violet:  #8a4dff;
+    --text-dim:     #6f7aa8;
+    --text-bright:  #e8ecff;
+    --danger:       #ff3860;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color: transparent; }
+  html,body{
+    margin:0; padding:0; width:100%; height:100%;
+    background:var(--bg-void);
+    overflow:hidden;
+    font-family:'Courier New', 'local-mono', monospace;
+    touch-action:none;
+    user-select:none;
+  }
+  .header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 10;
+          backdrop-filter: blur(12px);
+          border-bottom: 1px solid var(--border);
+          box-shadow: 0 0 40px rgba(19, 220, 255, 0.08);
+        }
+
+        .logo {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          align-items: center;
+        }
+         .logo-text {
+          color: blue;
+          font-size: 20px;
+          font-weight: 800;
+          letter-spacing: 0.12em;
+          text-shadow: 0 0 18px rgba(69, 225, 255, 0.45);
+        }
+        
+
+        .logo img {
+          width: 50px;
+          height: 50px;
+          display: block;
+          filter: drop-shadow(0 0 12px rgba(77, 255, 255, 0.5));
+        }
+
+        
+  #stage{
+    position:relative;
+    width:100vw; height:100vh;
+    display:flex; align-items:center; justify-content:center;
+  }
+  canvas{
+    display:block;
+    width:100%; height:100%;
+    background:linear-gradient(180deg,#0a0e1e 0%, #0c1430 45%, #150b28 100%);
+  }
+
+  /* ---------- scanline / vignette overlay ---------- */
+  #crt{
+    position:absolute; inset:0; pointer-events:none; z-index:5;
+    background:
+      repeating-linear-gradient(
+        to bottom,
+        rgba(255,255,255,0.028) 0px,
+        rgba(255,255,255,0.028) 1px,
+        rgba(0,0,0,0) 2px,
+        rgba(0,0,0,0) 3px
+      );
+    mix-blend-mode:overlay;
+  }
+  #vignette{
+    position:absolute; inset:0; pointer-events:none; z-index:6;
+    box-shadow: inset 0 0 18vw 4vw rgba(0,0,0,0.85);
+  }
+
+  /* ---------- HUD ---------- */
+  #hud{
+    position:absolute; top:0; left:0; right:0; z-index:10;
+    display:flex; justify-content:space-between; align-items:flex-start;
+    padding: 18px 22px; pointer-events:none;
+    font-family:'Orbitron', 'Courier New', monospace;
+  }
+  .hud-block{ color:var(--text-bright); }
+  .hud-label{
+    font-size:10px; letter-spacing:3px; color:var(--text-dim); margin-bottom:2px;
+  }
+  .hud-value{
+    font-size:22px; font-weight:700; letter-spacing:2px;
+    color:var(--neon-cyan);
+    text-shadow:0 0 8px rgba(55,244,232,0.75), 0 0 22px rgba(55,244,232,0.35);
+  }
+  #comboWrap{ text-align:right; }
+  #comboWrap .hud-value{
+    color:var(--neon-magenta);
+    text-shadow:0 0 8px rgba(255,63,199,0.8), 0 0 22px rgba(255,63,199,0.35);
+  }
+
+  /* ---------- overlays (menu / gameover) ---------- */
+  .overlay{
+    position:absolute; inset:0; z-index:20;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; padding:24px;
+    background:radial-gradient(ellipse at 50% 40%, rgba(20,10,40,0.55), rgba(4,5,12,0.92) 75%);
+    backdrop-filter: blur(1px);
+  }
+  .hidden{ display:none !important; }
+
+  .glitch-title{
+    font-family:'Orbitron', 'Courier New', monospace;
+    font-size:clamp(38px, 9vw, 76px);
+    font-weight:900;
+    letter-spacing:6px;
+    color:var(--text-bright);
+    position:relative;
+    margin:0 0 6px 0;
+    text-shadow:
+      0 0 8px rgba(255,255,255,0.4);
+    animation: flicker 3.2s infinite;
+  }
+  .glitch-title::before,
+  .glitch-title::after{
+    content:'NEON DRIFT';
+    position:absolute; left:0; top:0; width:100%;
+    clip-path: inset(0 0 0 0);
+  }
+  .glitch-title::before{
+    color:var(--neon-cyan);
+    animation: glitchTop 4.5s infinite linear;
+    opacity:0.75;
+  }
+  .glitch-title::after{
+    color:var(--neon-magenta);
+    animation: glitchBottom 3.7s infinite linear;
+    opacity:0.75;
+  }
+  @keyframes glitchTop{
+    0%,89%,100%{ transform:translate(0,0); clip-path:inset(0 0 92% 0);}
+    90%{ transform:translate(-3px,-1px); clip-path:inset(10% 0 60% 0);}
+    93%{ transform:translate(3px,1px); clip-path:inset(40% 0 20% 0);}
+    96%{ transform:translate(-2px,0); clip-path:inset(70% 0 5% 0);}
+  }
+  @keyframes glitchBottom{
+    0%,86%,100%{ transform:translate(0,0); clip-path:inset(92% 0 0 0);}
+    88%{ transform:translate(3px,1px); clip-path:inset(60% 0 10% 0);}
+    92%{ transform:translate(-3px,-1px); clip-path:inset(20% 0 40% 0);}
+    95%{ transform:translate(2px,0); clip-path:inset(5% 0 70% 0);}
+  }
+  @keyframes flicker{
+    0%,93%,100%{ opacity:1; }
+    94%{ opacity:0.55; }
+    95%{ opacity:1; }
+    96%{ opacity:0.7; }
+    97%{ opacity:1; }
+  }
+
+  .subtitle{
+    font-size:12px; letter-spacing:5px; color:var(--text-dim);
+    margin-bottom:34px; text-transform:uppercase;
+  }
+  .subtitle span{ color:var(--neon-amber); }
+
+  .btn{
+    font-family:'Orbitron', monospace;
+    background:transparent;
+    color:var(--neon-cyan);
+    border:2px solid var(--neon-cyan);
+    padding:14px 38px;
+    font-size:14px;
+    letter-spacing:4px;
+    cursor:pointer;
+    box-shadow:0 0 14px rgba(55,244,232,0.35), inset 0 0 14px rgba(55,244,232,0.08);
+    text-shadow:0 0 6px rgba(55,244,232,0.8);
+    transition:transform 0.12s ease, box-shadow 0.12s ease;
+    pointer-events:all;
+  }
+  .btn:active{ transform:scale(0.96); }
+  .btn:hover{ box-shadow:0 0 22px rgba(55,244,232,0.6), inset 0 0 18px rgba(55,244,232,0.15); }
+
+  .controls-hint{
+    margin-top:28px; font-size:11px; letter-spacing:2px; color:var(--text-dim);
+    line-height:1.9;
+  }
+  .controls-hint b{ color:var(--text-bright); }
+
+  #gameoverPanel .glitch-title{ font-size:clamp(28px,7vw,48px); letter-spacing:4px; }
+  #gameoverPanel .glitch-title::before,
+  #gameoverPanel .glitch-title::after{ content:'RUN TERMINATED'; }
+
+  #finalStats{
+    display:flex; gap:36px; margin:18px 0 30px 0;
+  }
+  .stat{ text-align:center; }
+  .stat .n{
+    font-family:'Orbitron', monospace; font-size:30px; font-weight:800;
+    color:var(--text-bright); text-shadow:0 0 10px rgba(255,255,255,0.25);
+  }
+  .stat.hi .n{ color:var(--neon-amber); text-shadow:0 0 12px rgba(255,176,32,0.6); }
+  .stat .l{ font-size:10px; letter-spacing:3px; color:var(--text-dim); margin-top:4px; }
+
+  #mobileControls{
+    position:absolute; inset:0; z-index:8; display:flex; pointer-events:none;
+  }
+  #mobileControls .zone{
+    flex:1; display:flex; align-items:flex-end; justify-content:center;
+    padding-bottom:10vh; pointer-events:all;
+  }
+  #mobileControls .zone .icon{
+    font-family:'Orbitron', monospace; font-size:11px; letter-spacing:3px;
+    color:rgba(255,255,255,0.18); border:1px solid rgba(255,255,255,0.12);
+    border-radius:30px; padding:10px 18px;
+  }
+
+  @media (min-width: 900px){
+    #mobileControls{ display:none; }
+  }
+  p{
+    color: green;
+    font-family: 'Times New Roman', Times, serif;
+  }
+</style>
+</head>
+<body>
+    <header class="header">
+      <div class="logo">
+        <img src="fred games logo.png" alt="FRED STUDIO logo">
+      </div>
+      <div class="logo-text">FRED GAMES</div>
+    </header>
+
+<div id="stage">
+  <canvas id="game"></canvas>
+  <div id="crt"></div>
+  <div id="vignette"></div>
+
+  <div id="hud">
+    <div class="hud-block">
+      <div class="hud-label">DISTANCE</div>
+      <div class="hud-value" id="distVal">0000m</div>
+    </div>
+    <div class="hud-block" id="comboWrap">
+      <div class="hud-label">SHARDS</div>
+      <div class="hud-value" id="shardVal">x0</div>
+    </div>
+  </div>
+  <div class="exit-btn">
+    <a href="neon-drift.html">
+      <button class="btn" style="margin-right: 10px; margin-bottom: 100px;">Exit</button>
+
+    </a>
+    
+  </div>
+
+  <div id="mobileControls">
+    <div class="zone" id="zoneUp"><div class="icon">▲ JUMP</div></div>
+    <div class="zone" id="zoneDown"><div class="icon">▼ SLIDE</div></div>
+  </div>
+
+  <div class="overlay" id="menuPanel">
+    <h1 class="glitch-title">NEON Runner</h1>
+    <p>FRED STUDIO®</p>
+    <div class="subtitle">An endless Running game through Neon City! </div>
+    <button class="btn" id="startBtn">PLAY 🎮</button>
+    <div class="controls-hint">
+      <b>SPACE / ↑</b> jump &nbsp;·&nbsp; <b>↓</b> slide &nbsp;·&nbsp; on mobile, tap top / bottom half<br>
+      grab <span style="color:var(--neon-magenta)">magenta shards</span>, dodge everything else
+    </div>
+  </div>
+  
+
+  <div class="overlay hidden" id="gameoverPanel">
+    <h1 class="glitch-title">RUN TERMINATED 😭</h1>
+     <div id="finalStats">
+      <div class="stat">
+        <div class="n" id="finalDist">0</div>
+        <div class="l">METERS</div>
+      </div>
+      <div class="stat">
+        <div class="n" id="finalShards">0</div>
+        <div class="l">SHARDS</div>
+      </div>
+      <div class="stat hi">
+        <div class="n" id="finalBest">0</div>
+        <div class="l">BEST</div>
+      </div>
+    </div>
+    <button class="btn" id="retryBtn">REPLAY 🔄</button>
+
+    <a href="neon-drift.html">
+      <button class="btn" id="homeBtn" style="margin-top: 20px;">Exit ❌</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------------------------------------------------------------
+  // canvas / sizing
+  // ---------------------------------------------------------------
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  let W = 0, H = 0, DPR = 1;
+
+  function resize(){
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = W * DPR;
+    canvas.height = H * DPR;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    groundY = H * 0.74;
+  }
+  window.addEventListener('resize', resize);
+
+  // ---------------------------------------------------------------
+  // world constants
+  // ---------------------------------------------------------------
+  let groundY = 0;
+  const LANE_COLOR_A = '#131a34';
+  const LANE_COLOR_B = '#0d1226';
+
+  const GRAVITY = 0.0021;      // px/ms^2 (scaled by dt)
+  const JUMP_VEL = -0.92;      // px/ms
+  const PLAYER_X_RATIO = 0.22;
+
+  const STATE = { MENU:'menu', PLAYING:'playing', DEAD:'dead' };
+  let state = STATE.MENU;
+
+  const best = { m: parseInt(localStorage.getItem('neonDriftBest')||'0',10) };
+
+  // ---------------------------------------------------------------
+  // player
+  // ---------------------------------------------------------------
+  const player = {
+    y:0, vy:0,
+    standH:52, standW:26,
+    slideH:28, slideW:40,
+    onGround:true, sliding:false,
+    runPhase:0,
+    hue: 0,
+  };
+
+  function resetPlayer(){
+    player.y = groundY - player.standH;
+    player.vy = 0;
+    player.onGround = true;
+    player.sliding = false;
+    player.runPhase = 0;
+  }
+
+  function playerBox(){
+    if(player.sliding){
+      return { x: W*PLAYER_X_RATIO - player.slideW/2, y: groundY-player.slideH, w:player.slideW, h:player.slideH };
+    }
+    return { x: W*PLAYER_X_RATIO - player.standW/2, y: player.y, w:player.standW, h:player.standH };
+  }
+
+  // ---------------------------------------------------------------
+  // world state: obstacles, shards, parallax
+  // ---------------------------------------------------------------
+  let speed = 0.34;           // px/ms, ramps up over time
+  const BASE_SPEED = 0.34;
+  const MAX_SPEED = 0.95;
+  let distanceM = 0;
+  let shardCount = 0;
+  let elapsed = 0;
+  let spawnTimer = 0;
+  let nextSpawnGap = 900;
+
+  let obstacles = [];   // {x, type: 'low'|'high'|'ground', w, h}
+  let shards = [];      // {x, y, r, taken}
+  let particles = [];   // impact / trail fx
+
+  // parallax city layers: each is array of buildings {x,w,h,color}
+  let farBuildings = [];
+  let midBuildings = [];
+  let nearStrip = [];   // fast foreground light streaks
+
+  function seedCity(){
+    farBuildings = []; midBuildings = [];
+    let x = -50;
+    while(x < W*2.2){
+      const w = 40 + Math.random()*70;
+      const h = 60 + Math.random()*(H*0.30);
+      farBuildings.push({x, w, h, on: Math.random()<0.5});
+      x += w + 14 + Math.random()*20;
+    }
+    x = -50;
+    while(x < W*2.2){
+      const w = 50 + Math.random()*90;
+      const h = 90 + Math.random()*(H*0.40);
+      midBuildings.push({x, w, h, on: Math.random()<0.6, hue: Math.random()<0.5?'c':'m'});
+      x += w + 10 + Math.random()*26;
+    }
+  }
+
+  function resetWorld(){
+    speed = BASE_SPEED;
+    distanceM = 0;
+    shardCount = 0;
+    elapsed = 0;
+    spawnTimer = 0;
+    nextSpawnGap = 900;
+    obstacles = [];
+    shards = [];
+    particles = [];
+    seedCity();
+    resetPlayer();
+  }
+
+  // ---------------------------------------------------------------
+  // input
+  // ---------------------------------------------------------------
+  function doJump(){
+    if(state!==STATE.PLAYING) return;
+    if(player.sliding){ player.sliding=false; }
+    if(player.onGround){
+      player.vy = JUMP_VEL;
+      player.onGround = false;
+    }
+  }
+  function doSlideStart(){
+    if(state!==STATE.PLAYING) return;
+    if(player.onGround){ player.sliding = true; }
+  }
+  function doSlideEnd(){
+    player.sliding = false;
+  }
+
+  window.addEventListener('keydown', (e)=>{
+    if(e.code==='Space' || e.code==='ArrowUp'){
+      e.preventDefault();
+      if(state===STATE.MENU) startGame();
+      else if(state===STATE.DEAD) startGame();
+      else doJump();
+    } else if(e.code==='ArrowDown'){
+      e.preventDefault();
+      doSlideStart();
+    }
+  });
+  window.addEventListener('keyup', (e)=>{
+    if(e.code==='ArrowDown') doSlideEnd();
+  });
+
+  document.getElementById('zoneUp').addEventListener('pointerdown', (e)=>{
+    e.preventDefault();
+    if(state===STATE.PLAYING) doJump(); else startGame();
+  });
+  document.getElementById('zoneDown').addEventListener('pointerdown', (e)=>{
+    e.preventDefault();
+    if(state===STATE.PLAYING) doSlideStart(); else startGame();
+  });
+  document.getElementById('zoneDown').addEventListener('pointerup', doSlideEnd);
+  document.getElementById('zoneDown').addEventListener('pointerleave', doSlideEnd);
+
+  canvas.addEventListener('pointerdown', (e)=>{
+    if(state!==STATE.PLAYING) return;
+    const half = H/2;
+    if(e.clientY < half) doJump(); else doSlideStart();
+  });
+  canvas.addEventListener('pointerup', doSlideEnd);
+
+  document.getElementById('startBtn').addEventListener('click', startGame);
+  document.getElementById('retryBtn').addEventListener('click', startGame);
+
+  function startGame(){
+    document.getElementById('menuPanel').classList.add('hidden');
+    document.getElementById('gameoverPanel').classList.add('hidden');
+    resetWorld();
+    state = STATE.PLAYING;
+  }
+
+  function endGame(){
+    state = STATE.DEAD;
+    const distInt = Math.floor(distanceM);
+    if(distInt > best.m){
+      best.m = distInt;
+      localStorage.setItem('neonDriftBest', String(best.m));
+    }
+    document.getElementById('finalDist').textContent = distInt;
+    document.getElementById('finalShards').textContent = shardCount;
+    document.getElementById('finalBest').textContent = best.m;
+    document.getElementById('gameoverPanel').classList.remove('hidden');
+    burst(playerBox(), '#ff3860', 26);
+  }
+
+  // ---------------------------------------------------------------
+  // spawning
+  // ---------------------------------------------------------------
+  function spawnObstacle(){
+    const roll = Math.random();
+    let type;
+    if(roll < 0.4) type = 'low';        // must jump
+    else if(roll < 0.72) type = 'high'; // must slide under
+    else type = 'drone';                // moving, must time jump/slide
+
+    let ob = { x: W + 40, type };
+    if(type==='low'){
+      ob.w = 30; ob.h = 44 + Math.random()*20; ob.y = groundY - ob.h;
+    } else if(type==='high'){
+      ob.w = 46; ob.h = 26; ob.y = groundY - player.standH - 6;
+    } else {
+      ob.w = 34; ob.h = 22; ob.y = groundY - player.standH - 4 - Math.random()*10;
+      ob.bobPhase = Math.random()*Math.PI*2;
+      ob.bobBase = ob.y;
+    }
+    obstacles.push(ob);
+
+    // occasionally place a shard arc above/around the obstacle
+    if(Math.random() < 0.55){
+      const count = 1 + Math.floor(Math.random()*3);
+      for(let i=0;i<count;i++){
+        shards.push({
+          x: ob.x + 60 + i*26,
+          y: (type==='low') ? groundY - 100 - Math.random()*40 : groundY - 20,
+          r: 7, taken:false, phase: Math.random()*10
+        });
+      }
+    }
+  }
+
+  function spawnShardLine(){
+    const y = groundY - (30 + Math.random()*90);
+    const count = 3 + Math.floor(Math.random()*4);
+    for(let i=0;i<count;i++){
+      shards.push({ x: W + 60 + i*30, y, r:7, taken:false, phase: Math.random()*10 });
+    }
+  }
+
+  // ---------------------------------------------------------------
+  // particles
+  // ---------------------------------------------------------------
+  function burst(box, color, n){
+    for(let i=0;i<n;i++){
+      particles.push({
+        x: box.x + box.w/2, y: box.y + box.h/2,
+        vx: (Math.random()-0.5)*0.6, vy: (Math.random()-0.9)*0.6,
+        life: 500 + Math.random()*400, age:0, color
+      });
+    }
+  }
+  function sparkle(x,y,color){
+    for(let i=0;i<6;i++){
+      particles.push({
+        x, y, vx:(Math.random()-0.5)*0.35, vy:(Math.random()-0.5)*0.35-0.15,
+        life:350, age:0, color
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------
+  // collision
+  // ---------------------------------------------------------------
+  function overlap(a,b){
+    return a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
+  }
+
+  // ---------------------------------------------------------------
+  // update
+  // ---------------------------------------------------------------
+  function update(dt){
+    elapsed += dt;
+    speed = Math.min(MAX_SPEED, BASE_SPEED + elapsed*0.0000045);
+    distanceM += speed * dt * 0.06;
+
+    // player physics
+    if(!player.onGround){
+      player.vy += GRAVITY*dt;
+      player.y += player.vy*dt;
+      if(player.y >= groundY - player.standH){
+        player.y = groundY - player.standH;
+        player.vy = 0;
+        player.onGround = true;
+      }
+    }
+    player.runPhase += dt * (player.sliding?0.006:0.012) * (speed/BASE_SPEED);
+
+    // spawn logic
+    spawnTimer += dt;
+    if(spawnTimer > nextSpawnGap){
+      spawnTimer = 0;
+      nextSpawnGap = Math.max(620, 1500 - elapsed*0.02) + Math.random()*400;
+      if(Math.random()<0.16) spawnShardLine(); else spawnObstacle();
+    }
+
+    // move obstacles
+    for(let i=obstacles.length-1;i>=0;i--){
+      const ob = obstacles[i];
+      ob.x -= speed*dt;
+      if(ob.type==='drone'){
+        ob.y = ob.bobBase + Math.sin((elapsed+ob.bobPhase*1000)*0.003)*10;
+      }
+      if(ob.x + ob.w < -20){ obstacles.splice(i,1); continue; }
+
+      const pb = playerBox();
+      if(overlap(pb, {x:ob.x,y:ob.y,w:ob.w,h:ob.h})){
+        endGame();
+        return;
+      }
+    }
+
+    // move shards
+    for(let i=shards.length-1;i>=0;i--){
+      const s = shards[i];
+      s.x -= speed*dt;
+      s.phase += dt*0.006;
+      if(s.x < -20){ shards.splice(i,1); continue; }
+      const pb = playerBox();
+      const sb = {x:s.x-s.r,y:s.y-s.r,w:s.r*2,h:s.r*2};
+      if(!s.taken && overlap(pb,sb)){
+        s.taken = true;
+        shardCount++;
+        sparkle(s.x, s.y, '#ff3fc7');
+        shards.splice(i,1);
+      }
+    }
+
+    // particles
+    for(let i=particles.length-1;i>=0;i--){
+      const p = particles[i];
+      p.age += dt;
+      if(p.age > p.life){ particles.splice(i,1); continue; }
+      p.x += p.vx*dt; p.y += p.vy*dt;
+      p.vy += GRAVITY*0.5*dt;
+    }
+
+    // parallax scroll + recycle
+    for(const b of farBuildings){ b.x -= speed*dt*0.18; }
+    for(const b of midBuildings){ b.x -= speed*dt*0.42; }
+    recycle(farBuildings, 0.18);
+    recycle(midBuildings, 0.42);
+  }
+
+  function recycle(arr, factor){
+    // find rightmost edge
+    let maxX = -Infinity;
+    for(const b of arr) maxX = Math.max(maxX, b.x+b.w);
+    for(const b of arr){
+      if(b.x + b.w < -20){
+        b.x = maxX + 12 + Math.random()*24;
+        maxX = b.x + b.w;
+        b.h = (arr===farBuildings)
+          ? 60 + Math.random()*(H*0.30)
+          : 90 + Math.random()*(H*0.40);
+        b.on = Math.random() < (arr===farBuildings?0.5:0.6);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------
+  // drawing
+  // ---------------------------------------------------------------
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+
+    drawSky();
+    drawBuildings(farBuildings, '#151b3a', '#39f6ff', 0.5);
+    drawBuildings(midBuildings, '#1b2350', null, 0.85);
+    drawGround();
+    drawShards();
+    drawObstacles();
+    drawPlayer();
+    drawParticles();
+  }
+
+  function drawSky(){
+    // distant horizon glow
+    const g = ctx.createLinearGradient(0,groundY-H*0.35,0,groundY);
+    g.addColorStop(0,'rgba(138,77,255,0)');
+    g.addColorStop(1,'rgba(255,63,199,0.10)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, groundY-H*0.35, W, H*0.35);
+
+    // sun/moon disc
+    ctx.save();
+    const cx = W*0.78, cy = groundY - H*0.42, r = H*0.11;
+    const gg = ctx.createRadialGradient(cx,cy,0,cx,cy,r*1.6);
+    gg.addColorStop(0,'rgba(255,120,220,0.55)');
+    gg.addColorStop(1,'rgba(255,120,220,0)');
+    ctx.fillStyle = gg;
+    ctx.beginPath(); ctx.arc(cx,cy,r*1.6,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#ffd9f2';
+    ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBuildings(list, baseColor, glowColor, alpha){
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    for(const b of list){
+      const y = groundY - b.h;
+      ctx.fillStyle = baseColor;
+      ctx.fillRect(b.x, y, b.w, b.h+4);
+      if(b.on){
+        ctx.fillStyle = glowColor || (b.hue==='c'?'#39f6ff':'#ff3fc7');
+        const rows = Math.max(2, Math.floor(b.h/22));
+        const cols = Math.max(1, Math.floor(b.w/14));
+        for(let r=0;r<rows;r++){
+          for(let c=0;c<cols;c++){
+            if(Math.random()<0.045) continue;
+            if((r+c)%3===0){
+              ctx.globalAlpha = alpha*0.85;
+              ctx.fillRect(b.x+4+c*13, y+8+r*20, 5,7);
+            }
+          }
+        }
+        ctx.globalAlpha = alpha;
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawGround(){
+    // ground base
+    ctx.fillStyle = '#080a16';
+    ctx.fillRect(0, groundY, W, H-groundY);
+
+    // neon horizon line
+    ctx.save();
+    ctx.strokeStyle = '#ff3fc7';
+    ctx.shadowColor = '#ff3fc7';
+    ctx.shadowBlur = 14;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0,groundY); ctx.lineTo(W,groundY); ctx.stroke();
+    ctx.restore();
+
+    // scrolling perspective grid
+    ctx.save();
+    ctx.strokeStyle = 'rgba(55,244,232,0.28)';
+    ctx.lineWidth = 1;
+    const rowCount = 10;
+    const t = (elapsed*speed*0.06) % 1;
+    for(let i=0;i<rowCount;i++){
+      const f = (i + t)/rowCount;
+      const y = groundY + Math.pow(f,2.2)*(H-groundY);
+      ctx.globalAlpha = 0.55*(1-f*0.5);
+      ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    const vanishX = W*0.5;
+    for(let i=-6;i<=6;i++){
+      ctx.globalAlpha = 0.22;
+      ctx.beginPath();
+      ctx.moveTo(vanishX + i*40, groundY);
+      ctx.lineTo(vanishX + i*220, H);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawShards(){
+    ctx.save();
+    for(const s of shards){
+      const bob = Math.sin(s.phase)*3;
+      ctx.save();
+      ctx.translate(s.x, s.y+bob);
+      ctx.rotate(s.phase*0.6);
+      ctx.fillStyle = '#ff3fc7';
+      ctx.shadowColor = '#ff3fc7';
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.moveTo(0,-s.r); ctx.lineTo(s.r*0.7,0); ctx.lineTo(0,s.r); ctx.lineTo(-s.r*0.7,0);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawObstacles(){
+    for(const ob of obstacles){
+      ctx.save();
+      const color = ob.type==='drone' ? '#ffb020' : '#ff3860';
+      ctx.fillStyle = 'rgba(10,12,24,0.9)';
+      ctx.strokeStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.rect(ob.x, ob.y, ob.w, ob.h);
+      ctx.fill(); ctx.stroke();
+      // inner accent lines
+      ctx.globalAlpha = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(ob.x+4, ob.y+ob.h/2);
+      ctx.lineTo(ob.x+ob.w-4, ob.y+ob.h/2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawPlayer(){
+    const pb = playerBox();
+    const bob = player.onGround ? Math.sin(player.runPhase)*2 : 0;
+    ctx.save();
+    ctx.translate(pb.x + pb.w/2, pb.y + pb.h/2 + bob);
+
+    const c1 = '#37f4e8', c2 = '#ff3fc7';
+    ctx.shadowColor = c1;
+    ctx.shadowBlur = 16;
+    ctx.strokeStyle = c1;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+
+    if(player.sliding){
+      // low, elongated silhouette
+      ctx.beginPath();
+      ctx.moveTo(-pb.w/2, pb.h*0.1);
+      ctx.lineTo(pb.w/2, -pb.h*0.15);
+      ctx.stroke();
+      ctx.strokeStyle = c2;
+      ctx.beginPath();
+      ctx.moveTo(-pb.w/2+4, pb.h/2-2);
+      ctx.lineTo(pb.w/2-4, pb.h/2-2);
+      ctx.stroke();
+    } else {
+      // torso
+      ctx.beginPath();
+      ctx.moveTo(0,-pb.h/2+6);
+      ctx.lineTo(0, pb.h*0.08);
+      ctx.stroke();
+      // head
+      ctx.fillStyle = c1;
+      ctx.beginPath(); ctx.arc(0,-pb.h/2-2,6,0,Math.PI*2); ctx.fill();
+      // legs (running cycle)
+      const swing = Math.sin(player.runPhase) * (player.onGround?12:4);
+      ctx.strokeStyle = c2;
+      ctx.beginPath();
+      ctx.moveTo(0, pb.h*0.08); ctx.lineTo(swing, pb.h/2);
+      ctx.moveTo(0, pb.h*0.08); ctx.lineTo(-swing, pb.h/2);
+      ctx.stroke();
+      // arms
+      ctx.strokeStyle = c1;
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(0,-pb.h*0.28); ctx.lineTo(-swing*0.7, pb.h*0.0);
+      ctx.moveTo(0,-pb.h*0.28); ctx.lineTo(swing*0.7, pb.h*0.0);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // motion trail streaks behind
+    ctx.strokeStyle = 'rgba(55,244,232,0.35)';
+    ctx.lineWidth = 2;
+    for(let i=1;i<=3;i++){
+      ctx.globalAlpha = 0.25/i;
+      ctx.beginPath();
+      ctx.moveTo(-pb.w/2 - i*10, 0);
+      ctx.lineTo(-pb.w/2 - i*10 - 12, 0);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  function drawParticles(){
+    ctx.save();
+    for(const p of particles){
+      const a = 1 - p.age/p.life;
+      ctx.globalAlpha = Math.max(0,a);
+      ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(p.x,p.y,2.5,0,Math.PI*2);
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------------------------------------------------------------
+  // HUD sync
+  // ---------------------------------------------------------------
+  const distEl = document.getElementById('distVal');
+  const shardEl = document.getElementById('shardVal');
+  function syncHUD(){
+    distEl.textContent = String(Math.floor(distanceM)).padStart(4,'0') + 'm';
+    shardEl.textContent = 'x' + shardCount;
+  }
+
+  // ---------------------------------------------------------------
+  // main loop
+  // ---------------------------------------------------------------
+  let lastT = null;
+  function frame(t){
+    if(lastT===null) lastT = t;
+    let dt = t - lastT;
+    lastT = t;
+    dt = Math.min(dt, 40); // clamp for tab-switch stalls
+
+    if(state===STATE.PLAYING){
+      update(dt);
+      syncHUD();
+    } else if(state===STATE.MENU){
+      // idle ambient scroll for the city behind the menu
+      for(const b of farBuildings){ b.x -= 0.02*dt; }
+      for(const b of midBuildings){ b.x -= 0.05*dt; }
+      recycle(farBuildings,0.18); recycle(midBuildings,0.42);
+      elapsed += dt;
+    }
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  // ---------------------------------------------------------------
+  // init
+  // ---------------------------------------------------------------
+  resize();
+  seedCity();
+  resetPlayer();
+  requestAnimationFrame(frame);
+})();
+</script>
+<audio autoplay loop id="bg-audio">
+  <source src="audio effect 1.mp3" type="audio/mpeg">
+  <source src="audio effect 1.mp3" type="audio/mp3">
+  Your browser does not support the audio element.
+  <script>
+  document.addEventListener('click', function() {
+    var audio = document.getElementById('bg-audio');
+    audio.play();
+  }, { once: true }); // "once: true" ensures it only triggers on the very first click
+</script>
+</body>
+</html>
